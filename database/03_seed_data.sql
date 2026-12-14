@@ -1,22 +1,15 @@
-/* ============================================================
-   MediCarePlus — 03_seed_data.sql
-   Seed users, doctor profile, sample patients, pre-authorizations.
-   Idempotent: only runs when Users is empty.
-   Passwords (BCrypt cost 10, verified against BCrypt.Net-Next):
-     admin@medicareplus.com    Admin@123
-     doctor@medicareplus.com  Doctor@123
-     frontdesk@medicareplus.com FrontDesk@123
-     patient@medicareplus.com Patient@123
-   ============================================================ */
+
 USE MediCarePlusDb;
 GO
 
-/* ---------- Users (single guarded batch: RETURN exits the whole seed) ---------- */
+ -- Users (single guarded batch: RETURN exits the whole seed) 
+
 IF EXISTS (SELECT 1 FROM dbo.Users)
 BEGIN
     PRINT 'Users already present — seed skipped.';
     RETURN;
 END
+
 
 INSERT INTO dbo.Users (FullName, Email, PasswordHash, [Role], Phone, IsActive, CreatedAt) VALUES
 (N'System Administrator', N'admin@medicareplus.com',
@@ -36,7 +29,7 @@ DECLARE @FrontDeskId INT = (SELECT Id FROM dbo.Users WHERE Email = N'frontdesk@m
 INSERT INTO dbo.DoctorProfiles (UserId, Specialty, LicenseNumber, ConsultationFee)
 VALUES (@DoctorId, N'Internal Medicine', N'LIC-MD-44821', 250.00);
 
-/* ---------- Sample patients (IDs auto 1001+) ---------- */
+-- Sample patients and pre-authorizations (single guarded batch: RETURN exits the whole seed)
 INSERT INTO dbo.Patients
     (MRN, FirstName, LastName, DOB, Age, Gender, BloodGroup, Phone, Email, Address, City, [State], Zip,
      EmergencyContactName, EmergencyContactPhone, InsuranceProvider, InsuranceNumber,
@@ -107,5 +100,8 @@ INSERT INTO dbo.Appointments (PatientId, DoctorId, Date, TimeSlot, Status, Reaso
 (@PatLena,  @DoctorUserId, DATEADD(day, -3, CAST(GETDATE() AS date)), '14:00-14:30', 1, N'Cardiology follow-up', GETDATE()),
 (@PatOmar,  @DoctorUserId, DATEADD(day,  2, CAST(GETDATE() AS date)), '15:00-15:30', 0, N'Ortho consultation', GETDATE());
 
-/* Link the demo patient login to patient row 1001 so /mine endpoints resolve. */
+
+
+
+
 UPDATE dbo.Patients SET Email = N'patient@medicareplus.com' WHERE PatientId = @PatJohn;

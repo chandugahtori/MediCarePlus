@@ -1,9 +1,4 @@
-/* ============================================================
-   MediCarePlus — 02_tables.sql
-   Tables, primary keys, foreign keys, indexes, defaults,
-   check constraints. SQL Server 2019+.
-   Drop-and-recreate for a clean dev environment (destructive).
-   ============================================================ */
+
 USE MediCarePlusDb;
 GO
 
@@ -115,14 +110,21 @@ GO
 CREATE INDEX IX_PreAuths_PatientId ON dbo.PreAuthorizations (PatientId);
 CREATE INDEX IX_PreAuths_Status ON dbo.PreAuthorizations ([Status]);
 CREATE INDEX IX_PreAuths_RequestDate ON dbo.PreAuthorizations (RequestDate);
+
+
+
 ALTER TABLE dbo.PreAuthorizations WITH CHECK
     ADD CONSTRAINT CK_PreAuths_Status CHECK ([Status] IN (0,1,2,3));
+
 ALTER TABLE dbo.PreAuthorizations WITH CHECK
     ADD CONSTRAINT CK_PreAuths_Cost CHECK (EstimatedCost >= 0);
 ALTER TABLE dbo.PreAuthorizations WITH CHECK
     ADD CONSTRAINT FK_PreAuths_Patients
     FOREIGN KEY (PatientId) REFERENCES dbo.Patients (PatientId) ON DELETE CASCADE;
 GO
+
+
+
 
 /* ---------- Appointments ---------- */
 CREATE TABLE dbo.Appointments (
@@ -136,8 +138,14 @@ CREATE TABLE dbo.Appointments (
     CreatedAt  DATETIME2(0) NOT NULL CONSTRAINT DF_Appointments_CreatedAt DEFAULT (GETDATE())
 );
 GO
+
+
+
 CREATE INDEX IX_Appointments_PatientId ON dbo.Appointments (PatientId);
 CREATE INDEX IX_Appointments_Doctor_Date ON dbo.Appointments (DoctorId, [Date]);
+
+
+
 ALTER TABLE dbo.Appointments WITH CHECK
     ADD CONSTRAINT CK_Appointments_Status CHECK ([Status] IN (0,1,2,3));
 ALTER TABLE dbo.Appointments WITH CHECK

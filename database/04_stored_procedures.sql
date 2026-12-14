@@ -1,8 +1,4 @@
-/* ============================================================
-   MediCarePlus — 04_stored_procedures.sql
-   sp_GetFrontDeskDashboardStats + vw_RecentRegistrations.
-   Drop-and-recreate; safe to re-run.
-   ============================================================ */
+
 USE MediCarePlusDb;
 GO
 
@@ -10,11 +6,10 @@ IF OBJECT_ID(N'dbo.sp_GetFrontDeskDashboardStats', N'P') IS NOT NULL DROP PROCED
 IF OBJECT_ID(N'dbo.vw_RecentRegistrations', N'V') IS NOT NULL DROP VIEW dbo.vw_RecentRegistrations;
 GO
 
-/* ------------------------------------------------------------
-   Front-desk KPIs as a single result set.
-   Status ints: Patients 0=Active 1=Inactive 2=Deceased;
-                PreAuths 0=Draft 1=Pending 2=Approved 3=Rejected.
-   ------------------------------------------------------------ */
+
+
+
+
 CREATE PROCEDURE dbo.sp_GetFrontDeskDashboardStats
 AS
 BEGIN
@@ -67,7 +62,9 @@ BEGIN
         (SELECT COUNT(*) FROM dbo.Patients WHERE Gender = 3) AS OtherCount,
         (SELECT COUNT(*) FROM dbo.Patients WHERE Gender = 0) AS UnknownGenderCount;
 
-    -- 7-day registration trend
+
+
+    -- 7-day registration trend (for charting)
     SELECT
         d.[Date] AS RegistrationDate,
         COUNT(p.PatientId) AS Registrations
@@ -81,9 +78,8 @@ BEGIN
 END
 GO
 
-/* ------------------------------------------------------------
-   Latest 10 patient registrations with staff context.
-   ------------------------------------------------------------ */
+
+   -- Latest 10 patient registrations with staff context.
 CREATE VIEW dbo.vw_RecentRegistrations
 AS
 SELECT
@@ -105,7 +101,4 @@ FROM dbo.Patients p
 LEFT JOIN dbo.Users u ON u.Id = p.RegisteredBy;
 GO
 
-/* Quick smoke checks (run manually):
-   EXEC dbo.sp_GetFrontDeskDashboardStats;
-   SELECT TOP 10 * FROM dbo.vw_RecentRegistrations ORDER BY RegistrationDate DESC;
-*/
+
