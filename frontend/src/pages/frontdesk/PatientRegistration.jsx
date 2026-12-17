@@ -9,6 +9,7 @@ import { emptyPatient, validatePatient, payloadFor, applyExtracted } from './Pat
 const GENDERS = ['', 'Male', 'Female', 'Other'];
 const BLOOD = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const RELATIONS = ['', 'Spouse', 'Parent', 'Sibling', 'Child', 'Friend', 'Guardian', 'Other'];
+const TODAY = new Date().toISOString().slice(0, 10);
 
 function PatientFields({ p, set, errors }) {
   const upd = (k) => (e) => set((s) => ({ ...s, [k]: e.target.value }));
@@ -16,7 +17,7 @@ function PatientFields({ p, set, errors }) {
     <div className="form-grid">
       <Field label="First Name" required error={errors.firstName}><input value={p.firstName} onChange={upd('firstName')} placeholder="Aarav" /></Field>
       <Field label="Last Name" required error={errors.lastName}><input value={p.lastName} onChange={upd('lastName')} placeholder="Sharma" /></Field>
-      <Field label="Date of Birth" required error={errors.dateOfBirth}><input type="date" value={p.dateOfBirth} onChange={upd('dateOfBirth')} max={new Date().toISOString().slice(0, 10)} /></Field>
+      <Field label="Date of Birth" required error={errors.dateOfBirth}><input type="date" value={p.dateOfBirth} onChange={upd('dateOfBirth')} max={TODAY} /></Field>
       <Field label="Gender" required error={errors.gender}>
         <select value={p.gender} onChange={upd('gender')}>{GENDERS.map((g) => <option key={g} value={g}>{g || 'Select…'}</option>)}</select>
       </Field>
@@ -73,7 +74,7 @@ export default function PatientRegistration() {
       setP(emptyPatient());
       setErrors({});
     } catch (err) {
-      toast.error('Registration failed', err.response?.data?.message || 'The backend rejected the submission or is unreachable.');
+      toast.error('Registration failed', err.response?.data?.error || err.response?.data?.message || 'The backend rejected the submission or is unreachable.');
     } finally {
       setSubmitting(false);
     }
@@ -84,8 +85,8 @@ export default function PatientRegistration() {
       toast.error('No ID image', 'Upload a photo of an ID document first.');
       return;
     }
-    if (aiMode === 'text' && !idText.trim()) {
-      toast.error('No text', 'Paste the patient details text first.');
+    if (aiMode === 'text' && idText.trim().length < 10) {
+      toast.error('More text needed', 'Paste at least 10 characters of patient details.');
       return;
     }
     setAiBusy(true);
@@ -94,16 +95,21 @@ export default function PatientRegistration() {
       if (aiMode === 'image') {
         const fd = new FormData();
         fd.append('image', idFile);
-        res = await api.post('/api/airegistration/extract', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+        res = await api.post('/api/ai-registration/extract-from-image', fd, { timeout: 65000 });
       } else {
-        res = await api.post('/api/airegistration/extract', { text: idText });
+        res = await api.post('/api/ai-registration/extract-from-text', { text: idText }, { timeout: 65000 });
       }
-      const extracted = res.data?.extracted || res.data?.patient || res.data;
+      if (res.data?.source === 'None') {
+        toast.error('AI extraction unavailable', res.data.message || 'Image extraction requires an OpenAI API key.');
+        return;
+      }
+      const extracted = res.data?.prefill || res.data?.extracted || res.data?.patient || res.data;
       setP((prev) => applyExtracted(prev, extracted));
       setTab('manual');
-      toast.success('Extraction complete', 'Review and correct the pre-filled fields before submitting.');
+      toast.success('Extraction complete', res.data?.message || 'Review and correct the pre-filled fields before submitting.');
     } catch (err) {
-      toast.error('AI extraction failed', err.response?.data?.message || 'The extraction service is unreachable.');
+      const apiErr = err.response?.data?.error || err.response?.data?.message || err.response?.data?.title;
+      toast.error('AI extraction failed', apiErr || 'The extraction service is unreachable.');
     } finally {
       setAiBusy(false);
     }

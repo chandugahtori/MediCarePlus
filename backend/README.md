@@ -75,13 +75,6 @@ CORS allows `http://localhost:5173` (Vite frontend).
 
 ## 4. Seeded logins
 
-| Email | Password | Role |
-|---|---|---|
-| admin@medicareplus.com | Admin@123 | Admin |
-| doctor@medicareplus.com | Doctor@123 | Doctor |
-| frontdesk@medicareplus.com | FrontDesk@123 | FrontDesk |
-| patient@medicareplus.com | Patient@123 | Patient |
-
 Log in via `POST /api/auth/login`, paste the returned token into Swagger's Authorize dialog.
 
 ## 5. AI registration

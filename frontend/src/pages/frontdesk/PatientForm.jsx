@@ -30,56 +30,73 @@ export function validatePatient(p) {
 
 export function payloadFor(p) {
   return {
-    firstName: p.firstName, lastName: p.lastName, dateOfBirth: p.dateOfBirth,
-    gender: p.gender, bloodGroup: p.bloodGroup || undefined,
-    phone: p.phone, email: p.email || undefined,
-    address: {
-      line1: p.addressLine1, city: p.city, state: p.state,
-      postalCode: p.postalCode, country: p.country || undefined,
-    },
-    emergencyContact: {
-      name: p.emergencyContactName,
-      relationship: p.emergencyContactRelationship || undefined,
-      phone: p.emergencyContactPhone,
-    },
-    insurance: (p.insuranceProvider || p.insurancePolicyNumber) ? {
-      provider: p.insuranceProvider || undefined,
-      policyNumber: p.insurancePolicyNumber || undefined,
-      validTill: p.insuranceValidTill || undefined,
-    } : undefined,
-    notes: p.notes || undefined,
+    firstName: p.firstName.trim(),
+    lastName: p.lastName.trim(),
+    dob: p.dateOfBirth,
+    gender: p.gender,
+    bloodGroup: p.bloodGroup || undefined,
+    phone: p.phone.trim(),
+    email: p.email?.trim() || undefined,
+    address: p.addressLine1?.trim() || undefined,
+    city: p.city.trim(),
+    state: p.state?.trim() || undefined,
+    zip: p.postalCode?.trim() || undefined,
+    emergencyContactName: p.emergencyContactName?.trim() || undefined,
+    emergencyContactPhone: p.emergencyContactPhone?.trim() || undefined,
+    insuranceProvider: p.insuranceProvider?.trim() || undefined,
+    insuranceNumber: p.insurancePolicyNumber?.trim() || undefined,
+    status: 'Active',
   };
 }
 
+function normalizeGender(val) {
+  if (val === 1 || val === 'Male') return 'Male';
+  if (val === 2 || val === 'Female') return 'Female';
+  if (val === 3 || val === 'Other') return 'Other';
+  return '';
+}
+
 export function applyExtracted(p, ex) {
-  // Map an AI extraction response onto form state, keeping blanks when fields are missing.
+  // Map an AI extraction response (flat PatientPrefillDto or nested shape) onto form state.
   const g = (k) => (ex && (ex[k] ?? ex.patient?.[k])) ?? '';
-  const a = ex?.address || ex.patient?.address || {};
-  const ins = ex?.insurance || ex.patient?.insurance || {};
+  const a = (ex?.address && typeof ex.address === 'object')
+    ? ex.address
+    : (ex?.patient?.address && typeof ex.patient.address === 'object' ? ex.patient.address : {});
+  const ins = (ex?.insurance && typeof ex.insurance === 'object')
+    ? ex.insurance
+    : (ex?.patient?.insurance && typeof ex.patient.insurance === 'object' ? ex.patient.insurance : {});
+  const flatAddress = typeof ex?.address === 'string' ? ex.address : '';
+  const extractedGender = normalizeGender(g('gender'));
+
   const next = {
     ...p,
     firstName: g('firstName') || p.firstName,
     lastName: g('lastName') || p.lastName,
     dateOfBirth: g('dateOfBirth') || g('dob') || p.dateOfBirth,
-    gender: g('gender') || p.gender,
+    gender: extractedGender || p.gender,
     bloodGroup: g('bloodGroup') || p.bloodGroup,
     phone: g('phone') || g('phoneNumber') || p.phone,
     email: g('email') || p.email,
-    addressLine1: a.line1 || a.addressLine1 || a.street || p.addressLine1,
-    city: a.city || p.city,
-    state: a.state || a.region || p.state,
-    postalCode: a.postalCode || a.zip || a.zipCode || p.postalCode,
-    country: a.country || p.country,
+    addressLine1: flatAddress || a.line1 || a.addressLine1 || a.street || p.addressLine1,
+    city: g('city') || a.city || p.city,
+    state: g('state') || a.state || a.region || p.state,
+    postalCode: g('zip') || g('postalCode') || a.postalCode || a.zip || a.zipCode || p.postalCode,
+    country: g('country') || a.country || p.country,
     emergencyContactName: g('emergencyContactName') || (ex?.emergencyContact?.name) || p.emergencyContactName,
     emergencyContactPhone: g('emergencyContactPhone') || (ex?.emergencyContact?.phone) || p.emergencyContactPhone,
     emergencyContactRelationship: g('emergencyContactRelationship') || (ex?.emergencyContact?.relationship) || p.emergencyContactRelationship,
-    insuranceProvider: ins.provider || ins.company || ins.insuranceProvider || p.insuranceProvider,
-    insurancePolicyNumber: ins.policyNumber || ins.memberId || p.insurancePolicyNumber,
-    insuranceValidTill: ins.validTill || ins.expiry || p.insuranceValidTill,
+    insuranceProvider: g('insuranceProvider') || ins.provider || ins.company || ins.insuranceProvider || p.insuranceProvider,
+    insurancePolicyNumber: g('insuranceNumber') || g('insurancePolicyNumber') || ins.policyNumber || ins.memberId || p.insurancePolicyNumber,
+    insuranceValidTill: g('insuranceValidTill') || ins.validTill || ins.expiry || p.insuranceValidTill,
   };
   if (next.dateOfBirth) {
-    const d = new Date(next.dateOfBirth);
-    if (!isNaN(d)) next.dateOfBirth = d.toISOString().slice(0, 10);
+    const isoMatch = String(next.dateOfBirth).match(/^(\d{4}-\d{2}-\d{2})/);
+    if (isoMatch) {
+      next.dateOfBirth = isoMatch[1];
+    } else {
+      const d = new Date(next.dateOfBirth);
+      if (!isNaN(d)) next.dateOfBirth = d.toISOString().slice(0, 10);
+    }
   }
   return next;
 }

@@ -125,44 +125,37 @@ public partial class AiRegistrationService : IAiRegistrationService
             }
         };
 
-        var payload = new
+        var messages = new object[]
         {
-            model,
-            response_format = new { type = "json_object" },
-            temperature = 0,
-            messages = new object[]
+            new
             {
-                new
-                {
-                    role = "system",
-                    content = "You extract patient demographics for a hospital registration form. " +
-                             "Return ONLY a JSON object with these keys (use null when absent, never invent data): " +
-                             "firstName, lastName, dob (YYYY-MM-DD), age (number), gender (\"Male\"|\"Female\"|\"Other\"|\"Unknown\"), " +
-                             "bloodGroup, phone, email, address, city, state, zip, " +
-                             "emergencyContactName, emergencyContactPhone, insuranceProvider, insuranceNumber."
-                },
-                new { role = "user", content = userContent }
-            }
+                role = "system",
+                content = "You extract patient demographics for a hospital registration form. " +
+                         "Return ONLY a valid JSON object (no markdown, no explanation) with these keys (use null when absent, never invent data): " +
+                         "firstName, lastName, dob (YYYY-MM-DD), age (number), gender (\"Male\"|\"Female\"|\"Other\"|\"Unknown\"), " +
+                         "bloodGroup, phone, email, address, city, state, zip, " +
+                         "emergencyContactName, emergencyContactPhone, insuranceProvider, insuranceNumber."
+            },
+            new { role = "user", content = userContent }
         };
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}/chat/completions");
-        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
-        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        var endpoint = $"{baseUrl.TrimEnd('/')}/chat/completions";
+        var responseJson = await SendChatCompletionAsync(client, endpoint, apiKey, model, messages, useJsonMode: true);
+        if (responseJson is null)
+            return null;
 
-        using var response = await client.SendAsync(request);
-        response.EnsureSuccessStatusCode();
-
-        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var doc = JsonDocument.Parse(responseJson);
         var content = doc.RootElement
             .GetProperty("choices")[0]
             .GetProperty("message")
             .GetProperty("content")
             .GetString();
 
-        if (string.IsNullOrWhiteSpace(content))
+        var cleanedJson = ExtractJsonObject(content);
+        if (string.IsNullOrWhiteSpace(cleanedJson))
             return null;
 
-        using var extraction = JsonDocument.Parse(content);
+        using var extraction = JsonDocument.Parse(cleanedJson);
         var root = extraction.RootElement;
 
         return new AiExtractionResultDto
@@ -186,10 +179,44 @@ public partial class AiRegistrationService : IAiRegistrationService
                 InsuranceProvider = GetString(root, "insuranceProvider"),
                 InsuranceNumber = GetString(root, "insuranceNumber")
             },
-            Source = "OpenAI",
+            Source = baseUrl.Contains("openrouter.ai", StringComparison.OrdinalIgnoreCase) ? "OpenRouter" : "OpenAI",
             Model = model,
-            Message = "Extracted with OpenAI. Review every field before saving the patient."
+            Message = "Extracted with AI. Review every field before saving the patient."
         };
+    }
+
+    private async Task<string?> SendChatCompletionAsync(
+        HttpClient client, string endpoint, string apiKey, string model, object[] messages, bool useJsonMode)
+    {
+        object payload = useJsonMode
+            ? new { model, response_format = new { type = "json_object" }, temperature = 0, messages }
+            : new { model, temperature = 0, messages };
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+        if (endpoint.Contains("openrouter.ai", StringComparison.OrdinalIgnoreCase))
+            request.Headers.TryAddWithoutValidation("X-Title", "MediCarePlus");
+        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+        using var response = await client.SendAsync(request);
+        if (!response.IsSuccessStatusCode && useJsonMode && (int)response.StatusCode is 400 or 422)
+        {
+            _logger.LogInformation("Model {Model} rejected json_object response_format ({Status}); retrying without it.", model, (int)response.StatusCode);
+            return await SendChatCompletionAsync(client, endpoint, apiKey, model, messages, useJsonMode: false);
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    private static string? ExtractJsonObject(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var s = raw.Trim();
+        var start = s.IndexOf('{');
+        var end = s.LastIndexOf('}');
+        if (start < 0 || end <= start) return null;
+        return s[start..(end + 1)];
     }
 
     private string? ResolveApiKey()
@@ -218,16 +245,13 @@ public partial class AiRegistrationService : IAiRegistrationService
         }
         else if (name is not null)
         {
-            var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (parts.Length >= 2)
-            {
-                prefill.FirstName = parts[0];
-                prefill.LastName = string.Join(" ", parts[1..]);
-            }
-            else if (parts.Length == 1)
-            {
-                prefill.FirstName = parts[0];
-            }
+            ApplyFullName(prefill, name);
+        }
+        else
+        {
+            var guessedName = GuessLeadingName(text);
+            if (guessedName is not null)
+                ApplyFullName(prefill, guessedName);
         }
 
         prefill.DOB = MatchDate(text, new[] { "dob", "date of birth", "birth date", "born" });
@@ -242,20 +266,33 @@ public partial class AiRegistrationService : IAiRegistrationService
         prefill.Phone = MatchPhone(text) ?? MatchLabel(text, "phone") ?? MatchLabel(text, "mobile") ?? MatchLabel(text, "contact");
         prefill.Email = MatchEmail(text) ?? MatchLabel(text, "email") ?? MatchLabel(text, "mail");
 
-        // Address: prefer an explicit labelled line (captured to end of line so the
-        // trailing "City, ST ZIP" can be split off); else a bare street-looking line.
+        // Address: prefer an explicit labelled line (captured to end of line, stopping before
+        // any trailing labelled field on single-line inputs); else a bare street-looking line.
         var addressLine = MatchLabelToEnd(text, "address") ?? MatchAddressLine(text);
         if (addressLine is not null)
         {
-            var tail = Regex.Match(addressLine,
-                @"^(.*?)(?:,\s*([A-Za-z][A-Za-z .]+),\s*([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?))\s*$",
+            addressLine = Regex.Replace(addressLine,
+                @",\s*(?:insurance(?:\s+provider|\s+number)?|insurer|provider|policy(?:\s+no|\s+number)?|emergency(?:\s+contact)?|blood(?:\s+group)?|phone|mobile|email|dob|date\s+of\s+birth)\b.*$",
+                "", RegexOptions.IgnoreCase).Trim(' ', ',', '.');
+
+            var usTail = Regex.Match(addressLine,
+                @"^(.*?)(?:,\s*([A-Za-z][A-Za-z .]+?)(?:,\s*|\s+)([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?))\s*$",
                 RegexOptions.IgnoreCase);
-            if (tail.Success)
+            var inTail = Regex.Match(addressLine,
+                @"^(.*?),\s*([A-Za-z][A-Za-z .]+?)\s+(\d{6})\s*$",
+                RegexOptions.IgnoreCase);
+            if (usTail.Success)
             {
-                prefill.Address = tail.Groups[1].Value.Trim();
-                prefill.City ??= tail.Groups[2].Value.Trim();
-                prefill.State ??= tail.Groups[3].Value.ToUpperInvariant();
-                prefill.Zip ??= tail.Groups[4].Value;
+                prefill.Address = usTail.Groups[1].Value.Trim();
+                prefill.City ??= usTail.Groups[2].Value.Trim();
+                prefill.State ??= usTail.Groups[3].Value.ToUpperInvariant();
+                prefill.Zip ??= usTail.Groups[4].Value;
+            }
+            else if (inTail.Success)
+            {
+                prefill.Address = inTail.Groups[1].Value.Trim();
+                prefill.City ??= inTail.Groups[2].Value.Trim();
+                prefill.Zip ??= inTail.Groups[3].Value;
             }
             else
             {
@@ -265,7 +302,7 @@ public partial class AiRegistrationService : IAiRegistrationService
 
         prefill.City ??= MatchLabel(text, "city") ?? MatchLabel(text, "town");
         prefill.State ??= MatchLabel(text, "state");
-        prefill.Zip ??= MatchLabel(text, "zip code") ?? MatchLabel(text, "zip") ?? MatchLabel(text, "postal code") ?? MatchZip(text);
+        prefill.Zip ??= MatchLabel(text, "zip code") ?? MatchLabel(text, "zip") ?? MatchLabel(text, "postal code") ?? MatchLabel(text, "pin") ?? MatchZip(text);
         prefill.EmergencyContactName = MatchLabel(text, "emergency contact") ?? MatchLabel(text, "emergency");
         if (prefill.EmergencyContactName is not null)
         {
@@ -280,13 +317,19 @@ public partial class AiRegistrationService : IAiRegistrationService
             ?? MatchLabel(text, "insurer") ?? MatchLabel(text, "insurance");
         prefill.InsuranceNumber = MatchLabel(text, "policy no") ?? MatchLabel(text, "policy number")
             ?? MatchLabel(text, "policy") ?? MatchLabel(text, "insurance number") ?? MatchLabel(text, "member id");
-        if (provider is not null && prefill.InsuranceNumber is null)
+        if (provider is not null)
         {
             var split = Regex.Match(provider, @"^(.*?)\s+policy\s+([A-Za-z0-9\-]+)$", RegexOptions.IgnoreCase);
             if (split.Success)
             {
-                provider = split.Groups[1].Value;
-                prefill.InsuranceNumber = split.Groups[2].Value;
+                provider = split.Groups[1].Value.Trim();
+                prefill.InsuranceNumber ??= split.Groups[2].Value.Trim();
+            }
+            else if (prefill.InsuranceNumber is null)
+            {
+                var sameLine = Regex.Match(text, $@"insurance(?:\s+provider)?\s*[:\-]\s*{Regex.Escape(provider)}\s*,\s*([A-Za-z0-9\-]{{4,}})", RegexOptions.IgnoreCase);
+                if (sameLine.Success)
+                    prefill.InsuranceNumber = sameLine.Groups[1].Value.Trim();
             }
         }
         prefill.InsuranceProvider = provider;
@@ -347,9 +390,32 @@ public partial class AiRegistrationService : IAiRegistrationService
         return m.Success ? m.Value : null;
     }
 
+    private static void ApplyFullName(PatientPrefillDto prefill, string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length >= 2)
+        {
+            prefill.FirstName = parts[0];
+            prefill.LastName = string.Join(" ", parts[1..]);
+        }
+        else if (parts.Length == 1)
+        {
+            prefill.FirstName = parts[0];
+        }
+    }
+
+    private static string? GuessLeadingName(string text)
+    {
+        var firstSegment = Regex.Split(text.Trim(), @"[\n,;]+").FirstOrDefault()?.Trim();
+        if (string.IsNullOrWhiteSpace(firstSegment)) return null;
+        if (firstSegment.Contains(':') || firstSegment.Any(char.IsDigit)) return null;
+        var m = Regex.Match(firstSegment, @"^([A-Za-z][A-Za-z'.-]+(?:\s+[A-Za-z][A-Za-z'.-]+){1,2})$");
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
     private static string? MatchPhone(string text)
     {
-        var m = Regex.Match(text, @"(?:\+?\d{1,3}[\s-]?)?\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{4}");
+        var m = Regex.Match(text, @"(?:\+?\d{1,3}[\s-]?)?(?:\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{4}|\d{5}[\s-]?\d{5}|\d{10})");
         return m.Success ? m.Value.Trim() : null;
     }
 
@@ -367,14 +433,22 @@ public partial class AiRegistrationService : IAiRegistrationService
 
     private static string? MatchZip(string text)
     {
-        var m = Regex.Match(text, @"\b\d{5}(?:-\d{4})?\b");
+        var pin = Regex.Match(text, @"(?<![A-Za-z0-9-])\d{6}\b");
+        if (pin.Success) return pin.Value;
+        var m = Regex.Match(text, @"(?<=[A-Za-z]{2}\s)\d{5}(?:-\d{4})?\b|\b\d{5}-\d{4}\b");
         return m.Success ? m.Value : null;
     }
 
     private static string? MatchAddressLine(string text)
     {
-        var m = Regex.Match(text, @"\b\d{1,5}\s+[A-Za-z][A-Za-z\s.]+\b(?:street|st|avenue|ave|road|rd|lane|ln|drive|dr|court|ct|blvd)\b", RegexOptions.IgnoreCase);
-        return m.Success ? m.Value : null;
+        foreach (var rawLine in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (Regex.IsMatch(rawLine, @"^(?:insurance|emergency|phone|email|dob|name)\b", RegexOptions.IgnoreCase))
+                continue;
+            if (Regex.IsMatch(rawLine, @"\b(?:street|st|avenue|ave|road|rd|lane|ln|drive|dr|court|ct|blvd|flat|apt|floor|block|sector|nagar|marg)\b", RegexOptions.IgnoreCase))
+                return rawLine.Trim();
+        }
+        return null;
     }
 
     private static Gender GuessGender(string text)
