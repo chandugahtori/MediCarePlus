@@ -62,12 +62,14 @@ builder.Services.AddAuthorization(options =>
 });
 
 // ---------- Application services ----------
+builder.Services.AddSingleton<IDbConnectionFactory, SqlConnectionFactory>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPatientService, PatientService>();
 builder.Services.AddScoped<IPreAuthService, PreAuthService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IAiRegistrationService, AiRegistrationService>();
 builder.Services.AddScoped<IUsersService, UsersService>();
+builder.Services.AddScoped<IHrmService, HrmService>();
 builder.Services.AddHttpClient("openai");
 
 builder.Services.AddControllers()
@@ -133,7 +135,9 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", time = DateTime
 // ---------- Seed super-admin and sample data on startup ----------
 using (var scope = app.Services.CreateScope())
 {
-    await DbSeeder.SeedAsync(scope.ServiceProvider, app.Services.GetRequiredService<ILoggerFactory>());
+    var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
+    await DbSeeder.SeedAsync(scope.ServiceProvider, loggerFactory);
+    await HrmDbInitializer.InitializeAsync(scope.ServiceProvider, loggerFactory);
 }
 
 app.Run();

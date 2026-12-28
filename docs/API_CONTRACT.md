@@ -326,3 +326,25 @@ Response 200: `{ "message": "Password reset successfully." }`
   - `GET /api/appointments` — paged list; filters `date`, `doctorId`, `patientId`. Patients see only their own.
   - `GET /api/appointments/mine` — patient's or doctor's own appointments.
   - `POST /api/appointments` (FrontDesk/Admin/Doctor) — body `{ patientId, doctorId, date, timeSlot, reason }`.
+
+---
+
+## 8. Smart Hospital HRMS (Dapper ORM) — `/api/hrm`
+
+### Admin Endpoints (`Admin` only, except `GET /departments`)
+- `GET /api/hrm/dashboard` — present/leave/absent KPIs, department attendance bars, needs-attention list.
+- `GET /api/hrm/departments` (`Admin, FrontDesk, Doctor`) · `POST / PUT / DELETE /api/hrm/departments/{id}` (`Admin`).
+- `GET /api/hrm/employees` · `GET / POST / PUT / DELETE /api/hrm/employees/{id}`.
+- `POST /api/hrm/employees/ai-extract-text` · `POST /api/hrm/employees/ai-extract-image` — AI pre-fill for employee onboarding.
+- `GET /api/hrm/attendance/matrix?month=YYYY-MM&departmentId=&search=` — 1–31 monthly grid (`P`, `H`, `L`, `A`, `WO`, `HO`).
+- `PUT /api/hrm/attendance/regularize` — update single cell `{ employeeId, date, status }`.
+- `GET /api/hrm/attendance/template?month=YYYY-MM` · `POST /api/hrm/attendance/import` (CSV).
+- `GET /api/hrm/leaves` · `PUT /api/hrm/leaves/{id}/approve` · `PUT /api/hrm/leaves/{id}/reject` (approve syncs `L` or `A` to `Attendance`).
+- `GET / PUT /api/hrm/salary-setup` · `POST /api/hrm/salary-setup/reset`.
+- `GET /api/hrm/payroll?month=YYYY-MM` · `POST /api/hrm/payroll/compute?month=YYYY-MM` · `PUT /api/hrm/payroll/{id}/approve|disburse` · `GET /api/hrm/payroll/{id}/export-csv`.
+
+### Staff Self-Service (`Admin`, `FrontDesk`, `Doctor`)
+- `GET /api/hrm/me` — linked employee profile.
+- `GET /api/hrm/me/attendance` · `POST /api/hrm/me/check-in` · `POST /api/hrm/me/check-out`.
+- `GET /api/hrm/me/leaves` · `POST /api/hrm/me/leaves` · `PUT /api/hrm/me/leaves/{id}/cancel`.
+- `GET /api/hrm/me/payslips` — approved/disbursed payslips for the logged-in employee.

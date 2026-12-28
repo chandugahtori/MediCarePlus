@@ -5,9 +5,12 @@ export function StatusPill({ status }) {
   const s = String(status || '').toLowerCase();
   const map = {
     active: ['green', 'Active'], completed: ['green', 'Completed'], approved: ['green', 'Approved'],
-    inactive: ['gray', 'Inactive'], draft: ['gray', 'Draft'], pending: ['amber', 'Pending'],
-    submitted: ['blue', 'Submitted'], 'under review': ['blue', 'Under Review'], rejected: ['red', 'Rejected'],
-    cancelled: ['red', 'Cancelled'], 'on-hold': ['amber', 'On Hold'], scheduled: ['teal', 'Scheduled'],
+    present: ['green', 'Present'], p: ['green', 'Present'],
+    inactive: ['gray', 'Inactive'], draft: ['gray', 'Draft'], wo: ['gray', 'Weekly Off'], ho: ['blue', 'Holiday'],
+    pending: ['amber', 'Pending'], halfday: ['amber', 'Half Day'], h: ['amber', 'Half Day'],
+    submitted: ['blue', 'Submitted'], 'under review': ['blue', 'Under Review'], onleave: ['blue', 'On Leave'], l: ['blue', 'Paid Leave'],
+    rejected: ['red', 'Rejected'], cancelled: ['red', 'Cancelled'], absent: ['red', 'Absent'], a: ['red', 'Absent (LOP)'],
+    'on-hold': ['amber', 'On Hold'], scheduled: ['teal', 'Scheduled'],
   };
   const [cls, label] = map[s] || ['gray', status || '—'];
   return <span className={`pill pill-${cls}`}>{label}</span>;

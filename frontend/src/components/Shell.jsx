@@ -7,12 +7,15 @@ const NAV = [
   { to: '/frontdesk/register', label: 'Registration', icon: Icon.UserPlus, roles: ['FrontDesk'] },
   { to: '/frontdesk/patients', label: 'Patients', icon: Icon.Users, roles: ['FrontDesk'] },
   { to: '/frontdesk/preauth', label: 'Pre-Authorization', icon: Icon.Shield, roles: ['FrontDesk'] },
+  { to: '/frontdesk/my-hr', label: 'My HR', icon: Icon.Clock, roles: ['FrontDesk'] },
   { to: '/doctor', label: 'Dashboard', icon: Icon.Stethoscope, roles: ['Doctor'] },
+  { to: '/doctor/my-hr', label: 'My HR', icon: Icon.Clock, roles: ['Doctor'] },
   { to: '/doctor', label: 'My Schedule', icon: Icon.Calendar, roles: ['Doctor'], exact: false, hide: true },
   { to: '/portal', label: 'My Health', icon: Icon.Heart, roles: ['Patient'] },
   { to: '/admin', label: 'Dashboard', icon: Icon.Chart, roles: ['Admin'] },
   { to: '/admin/users', label: 'User Management', icon: Icon.Users, roles: ['Admin'] },
   { to: '/admin/preauth', label: 'Pre-Auth Approvals', icon: Icon.Shield, roles: ['Admin'] },
+  { to: '/admin/hrm', label: 'HRM', icon: Icon.Building, roles: ['Admin'] },
 ];
 
 const SECTIONS = {

@@ -1,6 +1,6 @@
 # MediCarePlus Backend
 
-ASP.NET Core 8 Web API + EF Core 8 + SQL Server + JWT authentication.
+ASP.NET Core 8 Web API + EF Core 8 + Dapper ORM (HRM) + SQL Server + JWT authentication.
 Roles: **Admin, Doctor, Patient, FrontDesk**.
 
 ## Prerequisites
@@ -42,7 +42,7 @@ front-desk account, a patient login, 5 sample patients and 3 pre-authorizations 
 
 ### Option B: raw SQL scripts
 
-Run the scripts in `../database/` in order (`01` → `04`) against a new `MediCarePlusDb`
+Run the scripts in `../database/` in order (`01` → `05`) against a new `MediCarePlusDb`
 database (e.g. with SSMS or `sqlcmd`):
 
 ```bash
@@ -50,6 +50,7 @@ sqlcmd -S localhost -U sa -P 'YourStrong!Passw0rd' -i database/01_create_databas
 sqlcmd -S localhost -U sa -P 'YourStrong!Passw0rd' -i database/02_tables.sql
 sqlcmd -S localhost -U sa -P 'YourStrong!Passw0rd' -i database/03_seed_data.sql
 sqlcmd -S localhost -U sa -P 'YourStrong!Passw0rd' -i database/04_stored_procedures.sql
+sqlcmd -S localhost -U sa -P 'YourStrong!Passw0rd' -i database/05_hrm_tables.sql
 ```
 
 If you use the raw scripts, the seeder detects existing users and skips.
@@ -94,13 +95,13 @@ backend/
 └── src/Healthcare.Api/
     ├── Program.cs               # DI, JWT, CORS, Swagger, policies, seeder
     ├── appsettings.json / appsettings.Development.json
-    ├── Controllers/             # Auth, Patients, PreAuth, Dashboard, AiRegistration, Users
-    ├── Data/                   # AppDbContext (Fluent API), DbSeeder
+    ├── Controllers/             # Auth, Patients, PreAuth, Dashboard, AiRegistration, Users, Hrm
+    ├── Data/                   # AppDbContext, DbSeeder, DbConnectionFactory (Dapper), HrmDbInitializer
     ├── DTOs/                   # request/response contracts, validation attributes
     ├── Exceptions/              # mapped to HTTP statuses by the middleware
     ├── Middleware/              # global exception handler
     ├── Models/Entities/         # User, Patient, PreAuthorization, Appointment, DoctorProfile
-    └── Services/               # business logic: Auth, Patients, PreAuth, Dashboard, Ai, Users
+    └── Services/               # business logic: Auth, Patients, PreAuth, Dashboard, Ai, Users, Hrm (Dapper)
 ```
 
 See `../docs/API_CONTRACT.md` for every endpoint and `../docs/ARCHITECTURE.md` for the design.
@@ -115,3 +116,4 @@ See `../docs/API_CONTRACT.md` for every endpoint and `../docs/ARCHITECTURE.md` f
 | `/api/dashboard/stats` | front-desk KPIs, gender split, 7-day trend |
 | `/api/ai-registration` | text and image extraction to prefill registration |
 | `/api/users` | admin-only user management |
+| `/api/hrm` | Smart Hospital HRMS (Dapper ORM): dashboard, departments, employees, AI onboarding, attendance matrix, leaves, salary setup, payroll, staff self-service (`/me/*`) |

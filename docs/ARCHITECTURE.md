@@ -104,6 +104,27 @@ anything, and submits POST /api/patients as a normal PatientCreateDto.
 The AI never writes to the database — it only prefills the registration form; a human
 confirms before the patient record is created.
 
+## HRM & Payroll module (Dapper ORM)
+
+Alongside EF Core 8 (used for Patients, Pre-Authorizations, Appointments, Users), the
+**Smart Hospital HRMS** module uses **Dapper ORM** (`IDbConnectionFactory` → `SqlConnection`
+in `Data/DbConnectionFactory.cs`) with parameterized SQL and explicit transactions:
+
+- **Schema (`database/05_hrm_tables.sql` & `HrmDbInitializer.cs`):**
+  `Departments`, `Employees`, `Attendance` (`P`, `H`, `L`, `A`, `WO`, `HO` + `IsLate`,
+  `OvertimeHours`), `LeaveRequests`, `SalarySettings`, `PayrollRuns`, and `Payslips`.
+- **Leave → Attendance sync:** Approving a leave in `HrmService.DecideLeaveAsync`
+  writes `L` (paid leave) or `A` (unpaid / loss of pay) directly into `Attendance` inside
+  a SQL transaction.
+- **Payroll pipeline:** `Draft` → `Computed` (`Lock attendance & compute` using
+  `SalarySettings` for Basic/HRA/Special, OT, Night Allowance, PF, ESI, PT, TDS, LOP) →
+  `Approved` → `Disbursed`, plus Bank CSV export and printable payslips.
+- **AI Employee Onboarding:** `POST /api/hrm/employees/ai-extract-text` and
+  `ai-extract-image` extract onboarding fields (OpenRouter/OpenAI vision or local regex
+  fallback) to pre-fill the Add Employee modal.
+- **Staff Self-Service (`/api/hrm/me/*`):** FrontDesk and Doctor roles can view their
+  staff profile, punch in/out, apply/cancel leaves, and view approved payslips.
+
 ## Database provisioning
 
 Two equivalent paths:
@@ -112,7 +133,7 @@ Two equivalent paths:
   update`; the seeder then populates. The Fluent API in `AppDbContext` is the source
   of truth for schema.
 - **Raw scripts** in `../database/`: 01 database, 02 tables/FKs/indexes/checks,
-  03 idempotent seed (bcrypt hashes), 04 stored procedure + view. Run in order.
+  03 idempotent seed (bcrypt hashes), 04 stored procedure + view, 05 HRM tables. Run in order.
 
 `backend/docker-compose.yml` provides an optional local SQL Server 2022 container
 (port 1433, sa / YourStrong!Passw0rd, named volume).

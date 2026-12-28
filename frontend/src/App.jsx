@@ -13,6 +13,8 @@ import DoctorDashboard from './pages/doctor/DoctorDashboard';
 import PatientDashboard from './pages/patient/PatientDashboard';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import UserManagement from './pages/admin/UserManagement';
+import HrmAdmin from './pages/hrm/HrmAdmin';
+import MyHr from './pages/hrm/MyHr';
 
 function Shell() {
   const { user, logout } = useAuth();
@@ -55,12 +57,14 @@ export default function App() {
                 <Route path="/frontdesk/register" element={<PatientRegistration />} />
                 <Route path="/frontdesk/patients" element={<PatientDemographics />} />
                 <Route path="/frontdesk/preauth" element={<PreAuth role="FrontDesk" />} />
+                <Route path="/frontdesk/my-hr" element={<MyHr />} />
               </Route>
             </Route>
 
             <Route element={<ProtectedRoute roles={['Doctor']} />}>
               <Route element={<Shell />}>
                 <Route path="/doctor" element={<DoctorDashboard />} />
+                <Route path="/doctor/my-hr" element={<MyHr />} />
               </Route>
             </Route>
 
@@ -75,6 +79,7 @@ export default function App() {
                 <Route path="/admin" element={<AdminDashboard />} />
                 <Route path="/admin/users" element={<UserManagement />} />
                 <Route path="/admin/preauth" element={<PreAuth role="Admin" />} />
+                <Route path="/admin/hrm" element={<HrmAdmin />} />
               </Route>
             </Route>
 

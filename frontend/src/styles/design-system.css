@@ -367,3 +367,33 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .page { padding: 18px 16px; }
   .topbar-search { display: none; }
 }
+
+/* ---------- Smart Hospital HRMS ---------- */
+.dept-bar-row { margin-bottom: 12px; }
+.dept-bar-row:last-child { margin-bottom: 0; }
+.dept-bar-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 500; margin-bottom: 5px; }
+.dept-bar-track { height: 7px; border-radius: 99px; background: var(--border); overflow: hidden; }
+.dept-bar-fill { height: 100%; border-radius: 99px; background: var(--teal-600); transition: width .3s ease; }
+.att-grid-wrap { overflow-x: auto; }
+.att-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+.att-tbl th, .att-tbl td { padding: 7px 4px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
+.att-tbl th:first-child, .att-tbl td:first-child { text-align: left; padding-left: 14px; position: sticky; left: 0; background: var(--surface); z-index: 1; min-width: 170px; }
+.att-cell {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; border: none; transition: transform .1s;
+}
+.att-cell:hover { transform: scale(1.1); }
+.att-P { background: #dcfce7; color: #166534; }
+.att-H { background: #fef3c7; color: #92400e; }
+.att-L { background: #dbeafe; color: #1e40af; }
+.att-A { background: #fee2e2; color: #991b1b; }
+.att-WO { background: #f1f5f9; color: #475569; cursor: default; }
+.att-HO { background: #f3e8ff; color: #6b21a8; cursor: default; }
+.att-dot { color: var(--text-3); cursor: pointer; background: transparent; border: none; font-size: 14px; width: 24px; height: 24px; }
+.pay-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
+.pay-step {
+  padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface);
+  font-size: 13px; font-weight: 600; color: var(--text-2);
+}
+.pay-step.active { background: var(--teal-600); border-color: var(--teal-600); color: #fff; }
+.pay-step.done { background: var(--teal-50); border-color: var(--teal-500); color: var(--teal-700); }
